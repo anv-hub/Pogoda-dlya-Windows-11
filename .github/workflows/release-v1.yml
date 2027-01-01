@@ -1,0 +1,45 @@
+name: Windows release v1.0.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify
+        shell: powershell
+        run: |
+          .\build.ps1
+          if (-not (Test-Path dist\YanWeather.exe)) { throw 'Missing executable' }
+          if ((Get-Item dist\cities15000.txt).Length -lt 1000000) { throw 'Missing city database' }
+      - name: Package portable release
+        shell: powershell
+        run: |
+          @'
+          Погода для Windows 11 / Weather for Windows 11
+          Распакуйте весь архив в отдельную папку (не запускайте EXE из архива).
+          Запустите YanWeather.exe. Разрешите определение местоположения Windows.
+          Для автозапуска: Win+R, shell:startup, создайте ярлык на YanWeather.exe.
+          Удаление: завершите YanWeather через диспетчер задач, удалите ярлык и папку.
+          Программа не подписана цифровой подписью. Исходный код открыт.
+          '@ | Set-Content -LiteralPath dist\START.txt -Encoding UTF8
+          Compress-Archive -Path dist\YanWeather.exe,dist\cities15000.txt,dist\LICENSE,dist\Attribution.txt,dist\START.txt -DestinationPath Pogoda-Windows-11-x64.zip
+          $hash=(Get-FileHash Pogoda-Windows-11-x64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  Pogoda-Windows-11-x64.zip" | Set-Content -LiteralPath SHA256.txt -Encoding ascii
+      - name: Publish release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $existing = gh release view v1.0.0 --repo "${{ github.repository }}" 2>$null
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Release already exists'; exit 0 }
+          gh release create v1.0.0 Pogoda-Windows-11-x64.zip SHA256.txt --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Погода для Windows 11 / Weather for Windows 11 v1.0.0" --notes "Готовая портативная версия для Windows 11 x64. Скачайте ZIP, распакуйте все файлы и запустите YanWeather.exe. В архиве также база городов и инструкция. / Download, extract all files and run YanWeather.exe."
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
