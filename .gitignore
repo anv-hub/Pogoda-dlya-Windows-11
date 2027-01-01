@@ -1,0 +1,7 @@
+dist/
+*.exe
+*.zip
+*.log
+status.txt
+location-status.txt
+last-city.tsv
